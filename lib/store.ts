@@ -3,8 +3,8 @@
 import { create } from "zustand";
 import { db } from "@/lib/db";
 import { fetchEventsByRelayAndDate } from "@/lib/nostr";
-import type { GameState, SavedCard, Stack } from "@/types";
-
+import type { DeckFilterKind, GameState, SavedCard, Stack } from "@/types";
+const DEFAULT_RELAY = "wss://cyberspace.nostr1.com";
 const DEFAULT_RELAY = "wss://relay.damus.io";
 
 function makeStackId() {
@@ -15,6 +15,45 @@ function makeStackId() {
 }
 
 const defaultDate = new Date();
+
+function getDayStamp(date: Date) {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getDayCompletionStorageKey(relay: string, date: Date) {
+  return `nostr-cards:day-complete:${relay}:${getDayStamp(date)}`;
+}
+
+function readDayCompletion(relay: string, date: Date) {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  return window.localStorage.getItem(getDayCompletionStorageKey(relay, date)) === "1";
+}
+
+function writeDayCompletion(relay: string, date: Date, complete: boolean) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const key = getDayCompletionStorageKey(relay, date);
+  if (complete) {
+    window.localStorage.setItem(key, "1");
+    return;
+  }
+  window.localStorage.removeItem(key);
+}
+
+function getRemainingDeckCount(
+  events: GameState["events"],
+  currentIndex: number,
+  filterKind: DeckFilterKind,
+) {
+  return events.slice(currentIndex).filter((event) => filterKind === "all" || event.kind === filterKind)
+    .length;
+}
 
 export const useGameStore = create<GameState>((set, get) => ({
   relay: DEFAULT_RELAY,
@@ -29,9 +68,17 @@ export const useGameStore = create<GameState>((set, get) => ({
   error: null,
   discardAnimating: false,
   deckCount: 0,
+  filterKind: "all",
+  dayComplete: false,
+  discardedForDay: [],
 
-  setRelay: (relay) => set({ relay }),
-  setDate: (date) => set({ date }),
+  setRelay: (relay) => set({ relay, dayComplete: false, discardedForDay: [] }),
+  setDate: (date) => set({ date, dayComplete: false, discardedForDay: [] }),
+  setFilterKind: (filterKind) =>
+    set((state) => ({
+      filterKind,
+      deckCount: getRemainingDeckCount(state.events, state.currentIndex, filterKind),
+    })),
 
   loadSavedCards: async () => {
     const cards = await db.savedCards.toArray();
@@ -65,6 +112,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       currentIndex: 0,
       drawnCard: null,
       deckCount: 0,
+      filterKind: "all",
+      dayComplete: false,
+      discardedForDay: [],
     });
     try {
       const events = await fetchEventsByRelayAndDate(relay, date);
@@ -72,32 +122,62 @@ export const useGameStore = create<GameState>((set, get) => ({
         status: "idle",
         events,
         currentIndex: 0,
-        deckCount: events.length,
+        deckCount: getRemainingDeckCount(events, 0, "all"),
+        dayComplete: readDayCompletion(relay, date),
       });
     } catch (error) {
       set({
         status: "error",
         error: error instanceof Error ? error.message : "Failed to fetch events",
+        dayComplete: false,
       });
     }
   },
 
   drawCard: () => {
-    const { events, currentIndex, isDrawing } = get();
-    if (isDrawing || currentIndex >= events.length) {
+    const { events, currentIndex, filterKind, relay, date } = get();
+    const nextIndex = events.findIndex(
+      (event, idx) => idx >= currentIndex && (filterKind === "all" || event.kind === filterKind),
+    );
+    if (nextIndex === -1) {
+      writeDayCompletion(relay, date, true);
+      set({ deckCount: 0, dayComplete: true });
       return;
     }
+    const nextDeckCount = getRemainingDeckCount(events, nextIndex + 1, filterKind);
+    const nextDayComplete = nextDeckCount <= 0;
+    if (nextDayComplete) {
+      writeDayCompletion(relay, date, true);
+    }
     set({
-      drawnCard: events[currentIndex],
-      currentIndex: currentIndex + 1,
+      drawnCard: events[nextIndex],
+      currentIndex: nextIndex + 1,
       isDrawing: true,
-      deckCount: events.length - (currentIndex + 1),
+      deckCount: nextDeckCount,
+      dayComplete: nextDayComplete,
       discardAnimating: false,
     });
   },
 
+  reshuffleDay: () => {
+    const { discardedForDay, savedCards, filterKind, relay, date } = get();
+    const collectedIds = new Set(savedCards.map((card) => card.id));
+    const reshuffled = discardedForDay.filter((event) => !collectedIds.has(event.id));
+    const nextDeckCount = getRemainingDeckCount(reshuffled, 0, filterKind);
+    writeDayCompletion(relay, date, false);
+    set({
+      events: reshuffled,
+      currentIndex: 0,
+      drawnCard: null,
+      isDrawing: false,
+      discardAnimating: false,
+      deckCount: nextDeckCount,
+      dayComplete: false,
+    });
+  },
+
   saveCard: async (position = { x: 0, y: 0 }) => {
-    const { drawnCard, savedCards } = get();
+    const { drawnCard, savedCards, discardedForDay } = get();
     if (!drawnCard) {
       return;
     }
@@ -113,6 +193,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     await db.savedCards.put(card);
     set({
       savedCards: [...savedCards.filter((c) => c.id !== card.id), card],
+      discardedForDay: discardedForDay.filter((entry) => entry.id !== card.id),
       drawnCard: null,
       isDrawing: false,
       discardAnimating: false,
@@ -125,8 +206,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       return;
     }
     set({ discardAnimating: true });
+    const discarded = drawnCard;
     window.setTimeout(() => {
-      set({ drawnCard: null, isDrawing: false, discardAnimating: false });
+      set((state) => ({
+        drawnCard: null,
+        isDrawing: false,
+        discardAnimating: false,
+        discardedForDay: state.discardedForDay.some((entry) => entry.id === discarded.id)
+          ? state.discardedForDay
+          : [...state.discardedForDay, discarded],
+      }));
     }, 420);
   },
 

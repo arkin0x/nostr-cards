@@ -63,6 +63,7 @@ export interface DeckRecord {
   name: string;
   cardIds: string[];
 }
+export type DeckFilterKind = "all" | 0 | 1 | 7;
 
 export interface GameState {
   relay: string;
@@ -77,11 +78,16 @@ export interface GameState {
   error: string | null;
   discardAnimating: boolean;
   deckCount: number;
+  filterKind: DeckFilterKind;
+  dayComplete: boolean;
+  discardedForDay: NostrEvent[];
   setRelay: (relay: string) => void;
   setDate: (date: Date) => void;
+  setFilterKind: (filterKind: DeckFilterKind) => void;
   loadSavedCards: () => Promise<void>;
   fetchEvents: () => Promise<void>;
   drawCard: () => void;
+  reshuffleDay: () => void;
   saveCard: (position?: { x: number; y: number }) => Promise<void>;
   discardCard: () => void;
   moveCard: (id: string, position: { x: number; y: number }) => Promise<void>;

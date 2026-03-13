@@ -31,6 +31,15 @@ export function getResourceFromEmoji(content: string): ResourceType {
   return RESOURCE_TYPES[codePoint % 8];
 }
 
+export function deriveReactionResourceFromEventId(eventId: string): ResourceType {
+  const sanitized = eventId.toLowerCase().replace(/[^a-f0-9]/g, "");
+  const padded = sanitized.padEnd(64, "0");
+  const entropyHex = padded.slice(16, 32);
+  const entropy = BigInt(`0x${entropyHex || "0"}`);
+  const idx = Number(entropy % 8n);
+  return RESOURCE_TYPES[idx];
+}
+
 export function deriveCardStatsFromEventId(
   eventId: string,
   fallbackResource?: ResourceType,
@@ -39,11 +48,14 @@ export function deriveCardStatsFromEventId(
   const padded = sanitized.padEnd(64, "0");
   const firstEightBytesHex = padded.slice(0, 16);
   const firstEightBytes = BigInt(`0x${firstEightBytesHex || "0"}`);
-  const power = deriveLeadingZeroPower64(firstEightBytes);
-  const costLengthIndex = 16;
-  const costStartIndex = 17;
-  const nibbleLength = Number.parseInt(padded[costLengthIndex] ?? "0", 16);
-  const set = padded.slice(costStartIndex, costStartIndex + nibbleLength);
+  const basePower = deriveLeadingZeroPower64(firstEightBytes);
+  const power = fallbackResource ? basePower + 1 : basePower;
+  const costCount = clamp(1 + power, 1, 9);
+  const costStartIndex = 16;
+  const set = padded.slice(costStartIndex, costStartIndex + costCount);
+  const typeEntropyHex = padded.slice(32, 48);
+  const typeEntropy = BigInt(`0x${typeEntropyHex || "0"}`);
+  const entropyDominantResource = RESOURCE_TYPES[Number(typeEntropy % 8n)];
   const cost: Record<string, number> = {};
 
   for (const nibble of set) {
@@ -52,12 +64,7 @@ export function deriveCardStatsFromEventId(
     cost[resource] = (cost[resource] ?? 0) + 1;
   }
 
-  const dominantResource =
-    fallbackResource ??
-    (Object.entries(cost).sort((a, b) => b[1] - a[1])[0]?.[0] as
-      | ResourceType
-      | undefined) ??
-    RESOURCE_TYPES[power % 8];
+  const dominantResource = fallbackResource ?? entropyDominantResource;
 
   return {
     power,
@@ -79,6 +86,10 @@ function deriveLeadingZeroPower64(value: bigint) {
     }
   }
   return count;
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
 }
 
 export function formatCost(cost: Record<string, number>) {

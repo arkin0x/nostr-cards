@@ -1,15 +1,24 @@
 "use client";
 
-import { Html, OrbitControls } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
 import { useMemo, useState } from "react";
-import { Card3D } from "@/components/Card3D";
+import { DrawnCardLarge } from "@/components/DrawnCardLarge";
 import { useGameStore } from "@/lib/store";
 import type { SavedCard } from "@/types";
 
+const MIN_ZOOM = 0.55;
+const MAX_ZOOM = 2.2;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
 export function Collection() {
   const { savedCards } = useGameStore();
-  const [inspected, setInspected] = useState<SavedCard | null>(null);
+  const [zoom, setZoom] = useState(0.95);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+
   const byKind = useMemo(() => {
     const grouped = new Map<number, SavedCard[]>();
     for (const card of savedCards) {
@@ -18,56 +27,70 @@ export function Collection() {
     return [...grouped.entries()].sort((a, b) => a[0] - b[0]);
   }, [savedCards]);
 
+  const onPointerDown: React.PointerEventHandler<HTMLDivElement> = (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    setIsPanning(true);
+    setPanStart({ x: event.clientX - offset.x, y: event.clientY - offset.y });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onPointerMove: React.PointerEventHandler<HTMLDivElement> = (event) => {
+    if (!isPanning) {
+      return;
+    }
+    setOffset({ x: event.clientX - panStart.x, y: event.clientY - panStart.y });
+  };
+
+  const stopPanning: React.PointerEventHandler<HTMLDivElement> = (event) => {
+    setIsPanning(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const onWheel: React.WheelEventHandler<HTMLDivElement> = (event) => {
+    event.preventDefault();
+    setZoom((current) => clamp(current + (event.deltaY > 0 ? -0.08 : 0.08), MIN_ZOOM, MAX_ZOOM));
+  };
+
   return (
-    <div className="relative h-full">
-      <Canvas camera={{ position: [0, 0, 10], fov: 40 }}>
-        <color attach="background" args={["#060912"]} />
-        <ambientLight intensity={0.7} />
-        <pointLight position={[4, 4, 7]} intensity={1.2} />
-        <mesh position={[0, 0, -0.25]}>
-          <boxGeometry args={[36, 18, 0.3]} />
-          <meshStandardMaterial color="#1f2937" metalness={0.35} roughness={0.7} />
-        </mesh>
-
-        {byKind.map(([kind, cards], kindIndex) => {
-          const x = -10 + kindIndex * 3.4;
-          return (
-            <group key={kind} position={[x, 0, 0]}>
-              <Html position={[0, 4.9, 0]}>
-                <div className="rounded bg-black/60 px-2 py-1 text-xs text-indigo-100">
-                  kind {kind}
+    <div className="relative h-full overflow-hidden bg-[#060912]">
+      <div
+        className={`h-full w-full select-none touch-none ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={stopPanning}
+        onPointerCancel={stopPanning}
+        onWheel={onWheel}
+      >
+        <div className="pointer-events-none absolute top-3 left-3 z-20 rounded-md border border-indigo-300/35 bg-black/55 px-3 py-2 text-xs text-indigo-100">
+          Drag to pan · Scroll to zoom · {Math.round(zoom * 100)}%
+        </div>
+        <div
+          className="absolute left-1/2 top-8 pb-8"
+          style={{
+            transform: `translate(-50%, 0) translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+            transformOrigin: "top center",
+          }}
+        >
+          <div className="flex items-start gap-8 px-8 pb-16">
+            {byKind.map(([kind, cards]) => (
+              <div key={kind} className="flex min-w-[320px] flex-col items-center gap-3">
+                <div className="rounded bg-black/60 px-3 py-1 text-xs text-indigo-100">
+                  kind {kind} · {cards.length}
                 </div>
-              </Html>
-              {cards.map((card, cardIndex) => (
-                <Card3D
-                  key={card.id}
-                  event={card.eventData}
-                  faceUp
-                  position={[0, 4 - cardIndex * 0.72, cardIndex * 0.015]}
-                  onPointerDown={(event) => {
-                    event.stopPropagation();
-                    setInspected(card);
-                  }}
-                />
-              ))}
-            </group>
-          );
-        })}
-
-        <OrbitControls enableRotate={false} enablePan enableZoom minZoom={0.45} maxZoom={1.8} />
-      </Canvas>
-      {inspected && (
-        <div className="absolute right-4 bottom-4 max-w-md rounded-lg border border-indigo-300/30 bg-black/75 p-3 text-sm text-zinc-200">
-          <div className="mb-2 text-indigo-200">Card inspection</div>
-          <div className="font-mono text-xs break-all">{inspected.id}</div>
-          <div className="mt-2 text-xs text-zinc-400">
-            kind {inspected.kind} · {new Date(inspected.eventData.created_at * 1000).toLocaleString()}
-          </div>
-          <div className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs leading-relaxed">
-            {inspected.eventData.content}
+                <div className="flex flex-col gap-4">
+                  {cards.map((card) => (
+                    <DrawnCardLarge key={card.id} event={card.eventData} />
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-      )}
+      </div>
       {savedCards.length === 0 && (
         <div className="absolute inset-0 grid place-items-center text-sm text-zinc-400">
           No saved cards yet. Draw and save cards from the main table first.

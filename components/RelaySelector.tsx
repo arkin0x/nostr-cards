@@ -5,6 +5,7 @@ const RELAYS = [
   "wss://relay.primal.net",
   "wss://nos.lol",
   "wss://relay.snort.social",
+  "wss://cyberspace.nostr1.com",
 ];
 
 interface RelaySelectorProps {

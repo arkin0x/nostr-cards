@@ -12,9 +12,12 @@ export default function Home() {
     relay,
     date,
     fetchEvents,
+    reshuffleDay,
     setDate,
     setRelay,
     deckCount,
+    dayComplete,
+    discardedForDay,
     status,
     error,
     loadSavedCards,
@@ -38,12 +41,24 @@ export default function Home() {
         >
           Load Deck
         </button>
+        <button
+          className="rounded-md border border-amber-300/60 bg-amber-950/45 px-3 py-2 text-sm text-amber-100 transition hover:bg-amber-900/75 disabled:opacity-40"
+          onClick={() => reshuffleDay()}
+          disabled={discardedForDay.length <= 0}
+        >
+          Reshuffle Day ({discardedForDay.length})
+        </button>
         <Link
           href="/collection"
           className="rounded-md border border-indigo-300/60 bg-indigo-950/50 px-3 py-2 text-sm text-indigo-100 transition hover:bg-indigo-900/80"
         >
           Collection
         </Link>
+        {dayComplete && (
+          <div className="rounded-md border border-emerald-300/55 bg-emerald-950/55 px-3 py-2 text-xs font-semibold text-emerald-100">
+            Day completed
+          </div>
+        )}
         <div className="ml-auto text-sm text-zinc-300">Deck: {deckCount}</div>
       </header>
       <section className="h-[calc(100vh-68px)] border-t border-indigo-300/20 bg-[#05070f]/90 pt-[68px]">

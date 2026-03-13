@@ -7,7 +7,7 @@ import {
   LuGhost,
   LuHeart,
   LuLock,
-  LuRefreshCw,
+  LuSparkles,
   LuSnowflake,
 } from "react-icons/lu";
 import type { IconType } from "react-icons";
@@ -21,7 +21,7 @@ const RESOURCE_ICON_MAP: Record<ResourceType, IconType> = {
   crypt: LuLock,
   life: LuHeart,
   ice: LuSnowflake,
-  entropy: LuRefreshCw,
+  entropy: LuSparkles,
   spirit: LuGhost,
 };
 
@@ -29,9 +29,10 @@ interface ResourceIconProps {
   type: ResourceType;
   size?: number;
   className?: string;
+  color?: string;
 }
 
-export function ResourceIcon({ type, size = 14, className }: ResourceIconProps) {
+export function ResourceIcon({ type, size = 14, className, color }: ResourceIconProps) {
   const Icon = RESOURCE_ICON_MAP[type];
-  return <Icon size={size} color={RESOURCE_COLORS[type]} className={className} />;
+  return <Icon size={size} color={color ?? RESOURCE_COLORS[type]} className={className} />;
 }
