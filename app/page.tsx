@@ -1,65 +1,64 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect } from "react";
+import Link from "next/link";
+import { DatePicker } from "@/components/DatePicker";
+import { DrawArea } from "@/components/DrawArea";
+import { RelaySelector } from "@/components/RelaySelector";
+import { useGameStore } from "@/lib/store";
 
 export default function Home() {
+  const {
+    relay,
+    date,
+    fetchEvents,
+    setDate,
+    setRelay,
+    deckCount,
+    status,
+    error,
+    loadSavedCards,
+  } = useGameStore();
+
+  useEffect(() => {
+    void loadSavedCards();
+  }, [loadSavedCards]);
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="h-screen w-full overflow-hidden bg-[#060912] text-zinc-100">
+      <header className="absolute top-0 z-20 flex w-full flex-wrap items-center gap-3 border-b border-indigo-300/20 bg-black/35 px-4 py-3 backdrop-blur-md">
+        <h1 className="mr-3 text-lg font-semibold tracking-wide text-indigo-200">
+          Nostr Cards
+        </h1>
+        <RelaySelector relay={relay} onChange={setRelay} />
+        <DatePicker date={date} onChange={setDate} />
+        <button
+          className="rounded-md bg-indigo-500 px-3 py-2 text-sm font-semibold text-white transition hover:bg-indigo-400"
+          onClick={() => void fetchEvents()}
+        >
+          Load Deck
+        </button>
+        <Link
+          href="/collection"
+          className="rounded-md border border-indigo-300/60 bg-indigo-950/50 px-3 py-2 text-sm text-indigo-100 transition hover:bg-indigo-900/80"
+        >
+          Collection
+        </Link>
+        <div className="ml-auto text-sm text-zinc-300">Deck: {deckCount}</div>
+      </header>
+      <section className="h-[calc(100vh-68px)] border-t border-indigo-300/20 bg-[#05070f]/90 pt-[68px]">
+        <DrawArea />
+      </section>
+      {status === "loading" && (
+        <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center bg-black/45 text-lg font-medium text-indigo-100">
+          Fetching events from relay...
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+      {error && (
+        <div className="absolute right-4 bottom-4 z-30 rounded border border-red-400/45 bg-red-950/70 px-3 py-2 text-sm text-red-100">
+          {error}
         </div>
-      </main>
-    </div>
+      )}
+    </main>
   );
 }
